@@ -1,1 +1,188 @@
 
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#070d18;color:#eaf6ff;
+ font-family:Arial,sans-serif;padding:22px;
+}
+header{text-align:center;padding:25px}
+h1{color:#39d9ff;font-size:38px;letter-spacing:5px}
+.status{color:#58e6b2}
+.panel{
+ background:#101d30;border:1px solid #174b69;
+ border-radius:16px;padding:20px;margin:16px 0;
+ box-shadow:0 0 18px #00bfff12;
+}
+h2{color:#39d9ff;font-size:19px}
+input,button{
+ padding:13px;border-radius:9px;border:1px solid #28516b;
+ background:#081421;color:white;font-size:16px;
+}
+input{width:100%;margin:7px 0}
+button{
+ background:#087da8;border:0;cursor:pointer;margin:5px 0;
+}
+button:active{opacity:.7}
+li{padding:10px;border-bottom:1px solid #26384a}
+li button{float:right;padding:5px 10px}
+#mic{width:100%;padding:17px;font-size:18px}
+#answer{color:#58e6b2;min-height:25px}
+footer{text-align:center;color:#64839a;padding:25px}
+</style>
+</head>
+<body>
+<header>
+ <h1>J.A.R.V.I.S.</h1>
+ <p class="status">● SYSTEM ONLINE</p>
+ <p>Personal AI Assistant</p>
+</header>
+
+<div class="panel">
+ <h2>WILLKOMMEN</h2>
+ <p id="clock">Systemzeit wird geladen ...</p>
+ <p id="date"></p>
+</div>
+
+<div class="panel">
+ <h2>AUFGABEN</h2>
+ <input id="taskInput" placeholder="Neue Aufgabe eingeben">
+ <button onclick="addTask()">Aufgabe hinzufügen</button>
+ <ul id="tasks"></ul>
+</div>
+
+<div class="panel">
+ <h2>TERMINE</h2>
+ <input id="eventInput" placeholder="Termin eingeben">
+ <input id="eventDate" type="datetime-local">
+ <button onclick="addEvent()">Termin speichern</button>
+ <ul id="events"></ul>
+</div>
+
+<div class="panel">
+ <h2>WETTER</h2>
+ <input id="city" value="Döbeln" placeholder="Stadt eingeben">
+ <button onclick="getWeather()">Wetter abrufen</button>
+ <p id="weather">Noch keine Wetterdaten geladen.</p>
+</div>
+
+<div class="panel">
+ <h2>SPRACHSTEUERUNG</h2>
+ <button id="mic" onclick="listen()">🎙️ JARVIS sprechen</button>
+ <p id="answer">Ich höre zu, wenn du das Mikrofon aktivierst.</p>
+</div>
+
+<footer>J.A.R.V.I.S. · PERSONAL SYSTEM</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let tasks=JSON.parse(localStorage.tasks||"[]");
+let events=JSON.parse(localStorage.events||"[]");
+
+function updateClock(){
+ const d=new Date();
+ $("clock").textContent=d.toLocaleTimeString("de-DE");
+ $("date").textContent=d.toLocaleDateString("de-DE",
+ {weekday:"long",day:"numeric",month:"long",year:"numeric"});
+}
+setInterval(updateClock,1000);updateClock();
+
+function render(){
+ $("tasks").innerHTML="";
+ tasks.forEach((t,i)=>{
+  const li=document.createElement("li");
+  li.textContent=t+" ";
+  const b=document.createElement("button");
+  b.textContent="Erledigt";
+  b.onclick=()=>{tasks.splice(i,1);save();};
+  li.appendChild(b);$("tasks").appendChild(li);
+ });
+ $("events").innerHTML="";
+ events.forEach((e,i)=>{
+  const li=document.createElement("li");
+  li.textContent=e.name+" – "+e.date+" ";
+  const b=document.createElement("button");
+  b.textContent="Löschen";
+  b.onclick=()=>{events.splice(i,1);save();};
+  li.appendChild(b);$("events").appendChild(li);
+ });
+}
+function save(){
+ localStorage.tasks=JSON.stringify(tasks);
+ localStorage.events=JSON.stringify(events);
+ render();
+}
+function addTask(){
+ const v=$("taskInput").value.trim();
+ if(!v)return;
+ tasks.push(v);$("taskInput").value="";save();
+}
+function addEvent(){
+ const name=$("eventInput").value.trim();
+ const date=$("eventDate").value;
+ if(!name||!date)return;
+ events.push({name,date:new Date(date).toLocaleString("de-DE")});
+ $("eventInput").value="";$("eventDate").value="";save();
+}
+render();
+
+async function getWeather(){
+ const city=$("city").value.trim();
+ if(!city)return;
+ $("weather").textContent="Suche Wetterdaten ...";
+ try{
+  const g=await fetch("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(city)+"&count=1&language=de&format=json");
+  const gd=await g.json();
+  if(!gd.results?.length)throw Error("Stadt nicht gefunden");
+  const p=gd.results[0];
+  const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude="+p.latitude+"&longitude="+p.longitude+"&current=temperature_2m,weather_code");
+  const w=await r.json();
+  $("weather").textContent=p.name+": "+w.current.temperature_2m+" °C · "+weatherText(w.current.weather_code);
+ }catch(e){$("weather").textContent="Wetter konnte nicht geladen werden.";}
+}
+function weatherText(c){
+ if(c===0)return "Sonnig";
+ if(c<=3)return "Bewölkt";
+ if(c<=48)return "Nebel";
+ if(c<=67)return "Regen";
+ if(c<=77)return "Schnee";
+ if(c<=82)return "Regenschauer";
+ return "Gewitter";
+}
+
+function speak(t){
+ $("answer").textContent=t;
+ if("speechSynthesis" in window){
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(t));
+ }
+}
+function listen(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){speak("Spracherkennung wird in diesem Browser nicht unterstützt.");return;}
+ const rec=new SR();rec.lang="de-DE";
+ rec.onresult=e=>{
+  const q=e.results[0][0].transcript.toLowerCase();
+  if(q.startsWith("aufgabe ")){
+   $("taskInput").value=q.slice(8);addTask();speak("Aufgabe gespeichert.");
+  }else if(q.includes("welche aufgaben")){
+   speak(tasks.length?"Deine Aufgaben: "+tasks.join(", "):"Du hast keine offenen Aufgaben.");
+  }else if(q.includes("wetter")){
+   getWeather();speak("Ich rufe das Wetter ab.");
+  }else if(q.includes("termine")){
+   speak(events.length?"Deine Termine: "+events.map(e=>e.name).join(", "):"Du hast keine Termine.");
+  }else{
+   speak("Das habe ich noch nicht gelernt. Die KI-Anbindung folgt.");
+  }
+ };
+ rec.onerror=()=>speak("Mikrofon nicht verfügbar oder keine Berechtigung.");
+ rec.start();
+}
+</script>
+</body>
+</html>
